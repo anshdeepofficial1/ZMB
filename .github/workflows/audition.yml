@@ -1,0 +1,39 @@
+name: ZMB voice comparison
+on:
+  push:
+    branches: [rebuild/town-studio]
+    paths: [audition.py, .github/workflows/audition.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  listen:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [pocket, kokoro]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg espeak-ng
+          pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          if [[ "${{ matrix.engine }}" == pocket ]]; then
+            pip install pocket-tts==4.0.1
+          else
+            pip install 'numpy<2' kokoro==0.9.4 'transformers<4.52' 'spacy<3.8' 'huggingface-hub<1'
+            python -m spacy download en_core_web_sm
+          fi
+          python audition.py "${{ matrix.engine }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: listen-${{ matrix.engine }}
+          path: out/
+          if-no-files-found: error
