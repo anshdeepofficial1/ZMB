@@ -4,6 +4,9 @@ on:
     branches: [rebuild/town-studio]
   workflow_dispatch:
     inputs:
+      audio_only:
+        type: boolean
+        default: true
       part:
         type: choice
         options: ['1','2','3']
@@ -45,7 +48,11 @@ jobs:
           pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install 'numpy<2' pillow kokoro==0.9.4 'transformers<4.52' 'spacy<3.8' 'huggingface-hub<1'
           python -m spacy download en_core_web_sm
-          python studio.py "${{ steps.plan.outputs.part }}" "${{ steps.plan.outputs.style }}"
+          if [[ "${{ github.event_name }}" == push || "${{ inputs.audio_only }}" == true ]]; then
+            python mastering.py "${{ steps.plan.outputs.part }}"
+          else
+            python studio.py "${{ steps.plan.outputs.part }}" "${{ steps.plan.outputs.style }}"
+          fi
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.part
         with:

@@ -96,12 +96,12 @@ def render(part,style,test=False):
     Path('out').mkdir(exist_ok=True)
     shots,words=build(part,test)
     fps=24
-    mix=('[1:a]highpass=f=75,asplit=2[v][key];[2:a][key]sidechaincompress=threshold=0.03:ratio=4:attack=25:release=300[m];'
-         '[v][m][3:a]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.92:level=0[a]')
+    import mastering
+    mastering.master()
     cmd=['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','540x960','-r',str(fps),'-i','-']
-    for stem in ['voice','music','effects']:cmd+=['-i','out/'+stem+'.wav']
+    cmd+=['-i','out/master.m4a']
     dest='out/preview.mp4' if test else 'out/reel.mp4'
-    cmd+=['-filter_complex',mix,'-map','0:v','-map','[a]','-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast','-crf','18','-c:a','aac','-b:a','160k','-movflags','+faststart',dest]
+    cmd+=['-map','0:v','-map','1:a','-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast','-crf','18','-c:a','copy','-movflags','+faststart',dest]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
         i=0
         for k in range(math.ceil(shots[-1][1]*fps)):
@@ -115,6 +115,7 @@ def render(part,style,test=False):
     v,a=result['streams']
     assert (v['width'],v['height'],a['codec_name'])==(540,960,'aac')
     assert 60<=float(v['duration'])<=70 and abs(float(a['duration'])-float(v['duration']))<.1
+    mastering.verify(dest)
     print(dest,v['duration'],a['duration'])
 if __name__=='__main__':
     render(int(sys.argv[1]),sys.argv[2],'--test' in sys.argv)
