@@ -1,0 +1,62 @@
+name: Town studio
+on:
+  push:
+    branches: [rebuild/town-studio]
+  workflow_dispatch:
+    inputs:
+      audio_only:
+        type: boolean
+        default: true
+      part:
+        type: choice
+        options: ['1','2','3']
+        default: '1'
+      style:
+        type: choice
+        options: [block,town]
+        default: block
+  schedule:
+    - cron: '17 4 * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: town-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  reel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Select episode
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ inputs.part }}
+          STYLE: ${{ inputs.style }}
+          IG_ID: ${{ secrets.IG_USER_ID }}
+          IG_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python manager.py
+      - if: steps.plan.outputs.part
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install 'numpy<2' pillow kokoro==0.9.4 'transformers<4.52' 'spacy<3.8' 'huggingface-hub<1'
+          python -m spacy download en_core_web_sm
+          if [[ "${{ github.event_name }}" == push || "${{ inputs.audio_only }}" == true ]]; then
+            python mastering.py "${{ steps.plan.outputs.part }}"
+          else
+            python studio.py "${{ steps.plan.outputs.part }}" "${{ steps.plan.outputs.style }}"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.part
+        with:
+          name: last-train-${{ steps.plan.outputs.style }}-${{ steps.plan.outputs.part }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
